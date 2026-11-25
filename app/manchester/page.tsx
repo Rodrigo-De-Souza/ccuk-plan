@@ -211,7 +211,7 @@ export default function Manchester() {
         }),
         occurrenceKey: `${normalizedDay}-${counts[normalizedDay]}`,
         dayName,
-        occurrenceIndex: counts[normalizedDay],
+        occurrenceIndex: Math.floor((current.getDate() - 1) / 7) + 1,
       });
     }
 
@@ -224,22 +224,25 @@ export default function Manchester() {
     return '09:00 - 12:30';
   };
 
-  const getServiceLabel = (dayName: 'Quarta-feira' | 'Sábado' | 'Domingo') => {
-    if (dayName === 'Domingo') return 'Reunião de Jovens e Menores aos Domingos';
-    if (dayName === 'Sábado') return 'Cultos aos Sábados';
-    return 'Cultos às Quartas-feiras';
+  const getWeekLabel = (weekIndex: number) => {
+    const labels = [
+      'Primeira Semana',
+      'Segunda Semana',
+      'Terceira Semana',
+      'Quarta Semana',
+      'Quinta Semana',
+    ];
+
+    return labels[weekIndex - 1] || `${weekIndex}ª Semana`;
   };
 
-  const getOrderedServiceDays = () => {
-    const baseOrder = ['Quarta-feira', 'Sábado', 'Domingo'] as const;
-    const firstOccurrence = [...schedule].sort(
-      (a, b) => a.occurrence.date.getTime() - b.occurrence.date.getTime()
-    )[0];
+  const getOrderedWeekIndexes = () => {
+    const weekIndexes = [...new Set(schedule.map(item => item.occurrence.occurrenceIndex))];
 
-    if (!firstOccurrence) return [...baseOrder];
+    if (weekIndexes.length > 0) return weekIndexes.sort((a, b) => a - b);
 
-    const startIndex = baseOrder.indexOf(firstOccurrence.occurrence.dayName);
-    return [...baseOrder.slice(startIndex), ...baseOrder.slice(0, startIndex)];
+    const occurrenceIndexes = monthlyOccurrences.map(occurrence => occurrence.occurrenceIndex);
+    return [...new Set(occurrenceIndexes)].sort((a, b) => a - b);
   };
 
   const getOccurrenceLabel = (occurrence: WeeklyOccurrence) => `${occurrence.occurrenceIndex}º ${occurrence.dayName}`;
@@ -433,15 +436,15 @@ export default function Manchester() {
     }
   };
 
-  const clearAllAssignedMenForDay = (dayName: 'Quarta-feira' | 'Sábado' | 'Domingo') => {
+  const clearAllAssignedMenForWeek = (weekIndex: number) => {
     setSchedule(prev => prev.map(item =>
-      item.occurrence.dayName === dayName ? { ...item, assignedMan: null } : item
+      item.occurrence.occurrenceIndex === weekIndex ? { ...item, assignedMan: null } : item
     ));
   };
 
-  const clearAllAssignedWomenForDay = (dayName: 'Quarta-feira' | 'Sábado' | 'Domingo') => {
+  const clearAllAssignedWomenForWeek = (weekIndex: number) => {
     setSchedule(prev => prev.map(item =>
-      item.occurrence.dayName === dayName ? { ...item, assignedWoman: null } : item
+      item.occurrence.occurrenceIndex === weekIndex ? { ...item, assignedWoman: null } : item
     ));
   };
 
@@ -541,27 +544,29 @@ export default function Manchester() {
       `
       : '';
 
-    const blockSections = getOrderedServiceDays().map((dayName) => {
-      const dayEntries = schedule.filter(item => item.occurrence.dayName === dayName);
-      if (dayEntries.length === 0) return '';
+    const blockSections = getOrderedWeekIndexes().map((weekIndex) => {
+      const weekEntries = schedule.filter(item => item.occurrence.occurrenceIndex === weekIndex);
+      if (weekEntries.length === 0) return '';
 
-      const rowsHtml = dayEntries.map((item) => {
-        const isCancelled = item.observation === 'Cancelado';
-        return `
-          <tr>
-            <td>${item.occurrence.dateString}</td>
-            <td>${getOccurrenceLabel(item.occurrence)}</td>
-            <td>${isCancelled ? '-' : item.scheduleTime || '-'}</td>
-            <td>${item.observation || '-'}</td>
-            <td>${isCancelled ? '-' : item.assignedMan?.name || '-'}</td>
-            <td>${isCancelled ? '-' : item.assignedWoman?.name || '-'}</td>
-          </tr>
-        `;
-      }).join('');
+      const rowsHtml = weekEntries
+        .sort((a, b) => a.occurrence.date.getTime() - b.occurrence.date.getTime())
+        .map((item) => {
+          const isCancelled = item.observation === 'Cancelado';
+          return `
+            <tr>
+              <td>${item.occurrence.dateString}</td>
+              <td>${item.occurrence.dayName}</td>
+              <td>${isCancelled ? '-' : item.scheduleTime || '-'}</td>
+              <td>${item.observation || '-'}</td>
+              <td>${isCancelled ? '-' : item.assignedMan?.name || '-'}</td>
+              <td>${isCancelled ? '-' : item.assignedWoman?.name || '-'}</td>
+            </tr>
+          `;
+        }).join('');
 
       return `
         <section style="margin-bottom: 26px;">
-          <h2 style="margin: 0 0 10px; font-size: 18px;">${dayName === 'Domingo' ? 'Reunião de Jovens e Menores aos Domingos' : dayName === 'Sábado' ? 'Cultos aos Sábados' : 'Cultos às Quartas-feiras'}</h2>
+          <h2 style="margin: 0 0 10px; font-size: 18px;">${getWeekLabel(weekIndex)}</h2>
           <table style="width: 100%; table-layout: fixed; border-collapse: collapse;">
             <colgroup>
               <col style="width: 12%;">
@@ -574,7 +579,7 @@ export default function Manchester() {
             <thead>
               <tr>
                 <th>Data</th>
-                <th>Ocorrência</th>
+                <th>Dia</th>
                 <th>Horário</th>
                 <th>Observação</th>
                 <th>Irmão</th>
@@ -1072,14 +1077,14 @@ export default function Manchester() {
           </div>
         </div>
 
-        {getOrderedServiceDays().map((dayName) => {
-          const dayEntries = schedule.filter(item => item.occurrence.dayName === dayName);
-          if (dayEntries.length === 0) return null;
+        {getOrderedWeekIndexes().map((weekIndex) => {
+          const weekEntries = schedule.filter(item => item.occurrence.occurrenceIndex === weekIndex);
+          if (weekEntries.length === 0) return null;
 
-          const sectionLabel = getServiceLabel(dayName);
+          const sectionLabel = getWeekLabel(weekIndex);
 
           return (
-            <div key={dayName} className="mb-6 last:mb-0">
+            <div key={weekIndex} className="mb-6 last:mb-0">
               <h3 className="text-base sm:text-lg font-bold text-gray-800 mb-3">{sectionLabel}</h3>
               <div className="overflow-x-auto -mx-2 sm:mx-0 pb-2">
                 <table className="w-full min-w-[820px] text-left border-collapse">
@@ -1094,7 +1099,7 @@ export default function Manchester() {
                           <span>Irmão</span>
                           <button
                             type="button"
-                            onClick={() => clearAllAssignedMenForDay(dayName)}
+                            onClick={() => clearAllAssignedMenForWeek(weekIndex)}
                             className="text-[10px] font-medium text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded hover:bg-blue-200 transition-colors"
                           >
                             Vazio
@@ -1106,7 +1111,7 @@ export default function Manchester() {
                           <span>Irmã</span>
                           <button
                             type="button"
-                            onClick={() => clearAllAssignedWomenForDay(dayName)}
+                            onClick={() => clearAllAssignedWomenForWeek(weekIndex)}
                             className="text-[10px] font-medium text-pink-700 bg-pink-100 px-1.5 py-0.5 rounded hover:bg-pink-200 transition-colors"
                           >
                             Vazio
@@ -1116,74 +1121,76 @@ export default function Manchester() {
                     </tr>
                   </thead>
                   <tbody>
-                    {dayEntries.map((item, idx) => {
-                      const globalIndex = schedule.findIndex(entry => entry.occurrence.occurrenceKey === item.occurrence.occurrenceKey && entry.occurrence.date.getTime() === item.occurrence.date.getTime());
-                      const isUnavailable = (empId: string) =>
-                        unavailabilities.some(u => u.employeeId === empId && u.occurrenceKey === item.occurrence.occurrenceKey);
+                    {[...weekEntries]
+                      .sort((a, b) => a.occurrence.date.getTime() - b.occurrence.date.getTime())
+                      .map((item, idx) => {
+                        const globalIndex = schedule.findIndex(entry => entry.occurrence.occurrenceKey === item.occurrence.occurrenceKey && entry.occurrence.date.getTime() === item.occurrence.date.getTime());
+                        const isUnavailable = (empId: string) =>
+                          unavailabilities.some(u => u.employeeId === empId && u.occurrenceKey === item.occurrence.occurrenceKey);
 
-                      const availableMen = employees.filter(emp => emp.gender === 'M' && !isUnavailable(emp.id));
-                      const availableWomen = employees.filter(emp => emp.gender === 'F' && !isUnavailable(emp.id));
+                        const availableMen = employees.filter(emp => emp.gender === 'M' && !isUnavailable(emp.id));
+                        const availableWomen = employees.filter(emp => emp.gender === 'F' && !isUnavailable(emp.id));
 
-                      return (
-                        <tr key={`${item.occurrence.occurrenceKey}-${idx}`} className="border-b border-gray-100 hover:bg-gray-50 transition-colors align-top">
-                          <td className="p-2 sm:p-3 font-medium text-gray-800 capitalize text-sm">{item.occurrence.dateString}</td>
-                          <td className="p-2 sm:p-3 text-xs sm:text-sm text-gray-500">{getOccurrenceLabel(item.occurrence)}</td>
-                          <td className="p-2 sm:p-3">
-                            <select
-                              value={item.observation === 'Cancelado' ? '' : item.scheduleTime}
-                              onChange={(e) => handleScheduleTimeChange(globalIndex, e.target.value as ScheduleTime)}
-                              disabled={item.observation === 'Cancelado'}
-                              className="bg-gray-50 text-gray-800 font-medium px-2 py-1 rounded text-xs sm:text-sm border border-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-400 cursor-pointer w-full max-w-[220px] disabled:opacity-60 disabled:cursor-not-allowed"
-                            >
-                              <option value="">Vazio</option>
-                              <option value="19:00 - 21:00">19:00 - 21:00</option>
-                              <option value="18:00 - 21:30">18:00 - 21:30</option>
-                              <option value="09:00 - 12:30">09:00 - 12:30</option>
-                            </select>
-                          </td>
-                          <td className="p-2 sm:p-3">
-                            <select
-                              value={item.observation ?? ''}
-                              onChange={(e) => handleObservationChange(globalIndex, e.target.value)}
-                              className="bg-gray-50 text-gray-800 font-medium px-2 py-1 rounded text-xs sm:text-sm border border-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-400 cursor-pointer w-full max-w-[220px]"
-                            >
-                              <option value="">Vazio</option>
-                              <option value="Ensaio">Ensaio</option>
-                              <option value="Fechamento Coleta">Fechamento Coleta</option>
-                              <option value="Cancelado">Cancelado</option>
-                            </select>
-                          </td>
+                        return (
+                          <tr key={`${item.occurrence.occurrenceKey}-${idx}`} className="border-b border-gray-100 hover:bg-gray-50 transition-colors align-top">
+                            <td className="p-2 sm:p-3 font-medium text-gray-800 capitalize text-sm">{item.occurrence.dateString}</td>
+                            <td className="p-2 sm:p-3 text-xs sm:text-sm text-gray-500">{item.occurrence.dayName}</td>
+                            <td className="p-2 sm:p-3">
+                              <select
+                                value={item.observation === 'Cancelado' ? '' : item.scheduleTime}
+                                onChange={(e) => handleScheduleTimeChange(globalIndex, e.target.value as ScheduleTime)}
+                                disabled={item.observation === 'Cancelado'}
+                                className="bg-gray-50 text-gray-800 font-medium px-2 py-1 rounded text-xs sm:text-sm border border-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-400 cursor-pointer w-full max-w-[220px] disabled:opacity-60 disabled:cursor-not-allowed"
+                              >
+                                <option value="">Vazio</option>
+                                <option value="19:00 - 21:00">19:00 - 21:00</option>
+                                <option value="18:00 - 21:30">18:00 - 21:30</option>
+                                <option value="09:00 - 12:30">09:00 - 12:30</option>
+                              </select>
+                            </td>
+                            <td className="p-2 sm:p-3">
+                              <select
+                                value={item.observation ?? ''}
+                                onChange={(e) => handleObservationChange(globalIndex, e.target.value)}
+                                className="bg-gray-50 text-gray-800 font-medium px-2 py-1 rounded text-xs sm:text-sm border border-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-400 cursor-pointer w-full max-w-[220px]"
+                              >
+                                <option value="">Vazio</option>
+                                <option value="Ensaio">Ensaio</option>
+                                <option value="Fechamento Coleta">Fechamento Coleta</option>
+                                <option value="Cancelado">Cancelado</option>
+                              </select>
+                            </td>
 
-                          <td className="p-2 sm:p-3">
-                            <select
-                              value={item.observation === 'Cancelado' ? '' : item.assignedMan?.id || ''}
-                              onChange={(e) => handleManualOverride(globalIndex, 'assignedMan', e.target.value)}
-                              disabled={item.observation === 'Cancelado'}
-                              className="bg-blue-50 text-blue-800 font-medium px-2 py-1 rounded text-xs sm:text-sm border border-blue-200 focus:outline-none focus:ring-2 focus:ring-blue-400 cursor-pointer w-full max-w-[160px] disabled:opacity-60 disabled:cursor-not-allowed"
-                            >
-                              <option value="">Vazio</option>
-                              {availableMen.map(m => (
-                                <option key={m.id} value={m.id}> {m.name}</option>
-                              ))}
-                            </select>
-                          </td>
+                            <td className="p-2 sm:p-3">
+                              <select
+                                value={item.observation === 'Cancelado' ? '' : item.assignedMan?.id || ''}
+                                onChange={(e) => handleManualOverride(globalIndex, 'assignedMan', e.target.value)}
+                                disabled={item.observation === 'Cancelado'}
+                                className="bg-blue-50 text-blue-800 font-medium px-2 py-1 rounded text-xs sm:text-sm border border-blue-200 focus:outline-none focus:ring-2 focus:ring-blue-400 cursor-pointer w-full max-w-[160px] disabled:opacity-60 disabled:cursor-not-allowed"
+                              >
+                                <option value="">Vazio</option>
+                                {availableMen.map(m => (
+                                  <option key={m.id} value={m.id}> {m.name}</option>
+                                ))}
+                              </select>
+                            </td>
 
-                          <td className="p-2 sm:p-3">
-                            <select
-                              value={item.observation === 'Cancelado' ? '' : item.assignedWoman?.id || ''}
-                              onChange={(e) => handleManualOverride(globalIndex, 'assignedWoman', e.target.value)}
-                              disabled={item.observation === 'Cancelado'}
-                              className="bg-pink-50 text-pink-800 font-medium px-2 py-1 rounded text-xs sm:text-sm border border-pink-200 focus:outline-none focus:ring-2 focus:ring-pink-400 cursor-pointer w-full max-w-[160px] disabled:opacity-60 disabled:cursor-not-allowed"
-                            >
-                              <option value="">Vazio</option>
-                              {availableWomen.map(w => (
-                                <option key={w.id} value={w.id}> {w.name}</option>
-                              ))}
-                            </select>
-                          </td>
+                            <td className="p-2 sm:p-3">
+                              <select
+                                value={item.observation === 'Cancelado' ? '' : item.assignedWoman?.id || ''}
+                                onChange={(e) => handleManualOverride(globalIndex, 'assignedWoman', e.target.value)}
+                                disabled={item.observation === 'Cancelado'}
+                                className="bg-pink-50 text-pink-800 font-medium px-2 py-1 rounded text-xs sm:text-sm border border-pink-200 focus:outline-none focus:ring-2 focus:ring-pink-400 cursor-pointer w-full max-w-[160px] disabled:opacity-60 disabled:cursor-not-allowed"
+                              >
+                                <option value="">Vazio</option>
+                                {availableWomen.map(w => (
+                                  <option key={w.id} value={w.id}> {w.name}</option>
+                                ))}
+                              </select>
+                            </td>
                         </tr>
-                      );
-                    })}
+                        );
+                      })}
                   </tbody>
                 </table>
               </div>
