@@ -83,6 +83,7 @@ const formatShortDate = (dateValue: string) => {
 
 export default function Manchester() {
   const nextMonthDate = new Date();
+  nextMonthDate.setDate(1);
   nextMonthDate.setMonth(nextMonthDate.getMonth() + 1);
 
   const [employees, setEmployees] = useState<Employee[]>(() => {
@@ -268,13 +269,16 @@ export default function Manchester() {
 
       const availableMen = employees.filter(emp => emp.gender === 'M' && !isUnavailable(emp.id));
       const availableWomen = employees.filter(emp => emp.gender === 'F' && !isUnavailable(emp.id));
+      const assignsWoman = occurrence.dayName === 'Sábado';
 
       let chosenMan: Employee | null = null;
       let chosenWoman: Employee | null = null;
 
-      const availableCouples = configuredCouples.filter(({ man, woman }) =>
-        !isUnavailable(man.id) && !isUnavailable(woman.id)
-      );
+      const availableCouples = assignsWoman
+        ? configuredCouples.filter(({ man, woman }) =>
+            !isUnavailable(man.id) && !isUnavailable(woman.id)
+          )
+        : [];
 
       if (availableCouples.length > 0) {
         // Prefer couples that avoid repeating the last assigned man and woman when possible
@@ -300,8 +304,8 @@ export default function Manchester() {
         const man = malePool.length > 0 ? malePool[Math.floor(Math.random() * malePool.length)] : null;
 
         // Pick a woman avoiding repeating the last assigned woman if possible
-        let femalePool = [...availableWomen];
-        if (lastAssignedWomanId) {
+        let femalePool = assignsWoman ? [...availableWomen] : [];
+        if (assignsWoman && lastAssignedWomanId) {
           const filteredNonConsecutive = femalePool.filter(w => w.id !== lastAssignedWomanId);
           if (filteredNonConsecutive.length > 0) femalePool = filteredNonConsecutive;
         }
@@ -319,14 +323,14 @@ export default function Manchester() {
         }
       }
 
-      if (chosenWoman && chosenWoman.id === lastAssignedWomanId) {
+      if (assignsWoman && chosenWoman && chosenWoman.id === lastAssignedWomanId) {
         const altWomen = employees.filter(emp => emp.gender === 'F' && emp.id !== lastAssignedWomanId && !unavailabilities.some(u => u.employeeId === emp.id && u.occurrenceKey === occurrence.occurrenceKey));
         if (altWomen.length > 0) {
           chosenWoman = altWomen[Math.floor(Math.random() * altWomen.length)];
         }
       }
 
-      lastAssignedWomanId = chosenWoman ? chosenWoman.id : null;
+      if (chosenWoman) lastAssignedWomanId = chosenWoman.id;
       lastAssignedManId = chosenMan ? chosenMan.id : null;
 
       return {
@@ -829,7 +833,7 @@ export default function Manchester() {
 
         <div className="bg-white p-4 rounded-xl shadow-sm flex flex-col justify-between gap-3 xl:order-none order-2">
           <div>
-            <label className="block text-sm font-medium text-gray-600 mb-1">Selecionar Mês</label>
+            <label className="block text-sm font-medium text-gray-600 mb-1">Selecionar Mês — {selectedYear}</label>
             <select
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(Number(e.target.value))}
