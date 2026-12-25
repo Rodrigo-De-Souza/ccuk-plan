@@ -699,7 +699,7 @@ export default function Manchester() {
           <div class="container">
             <div class="print-header">
               <div class="print-brand">
-                <img src="https://christiancongregation.org.uk/wp-content/themes/ccuk-theme/CCUK-Original-Logo-250x126-1.png" alt="CCUK Logo" />
+                <img src="https://christiancongregation.org.uk/wp-content/themes/ccuk-theme/ccuk-logo-azul.svg" alt="CCUK Logo" />
               </div>
               <div class="print-title-wrap">
                 <h1>Escala dos Doorkeepers - Manchester</h1>
@@ -716,7 +716,15 @@ export default function Manchester() {
 
     printWindow.document.close();
     printWindow.focus();
-    setTimeout(() => printWindow.print(), 250);
+    const logo = printWindow.document.querySelector<HTMLImageElement>('.print-brand img');
+    const printWhenReady = () => setTimeout(() => printWindow.print(), 250);
+
+    if (!logo || logo.complete) {
+      printWhenReady();
+    } else {
+      logo.addEventListener('load', printWhenReady, { once: true });
+      logo.addEventListener('error', printWhenReady, { once: true });
+    }
   };
 
   const toggleUnavailability = (employeeId: string, occurrenceKey: string) => {
